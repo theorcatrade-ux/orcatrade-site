@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>OrcaTrade</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=DM+Sans:wght@200;300;400&display=swap" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%; height: 100%;
+      background: #fafaf8;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    /* ── Grain texture overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+      opacity: 0.4;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Radial light center ── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(ellipse at 50% 42%, rgba(255,255,255,0.9) 0%, rgba(250,250,248,0) 68%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Canvas: water ── */
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* ── Boat scene ── */
+    .scene {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      overflow: hidden;
+    }
+
+    .boat-sail {
+      position: absolute;
+      top: 64%;
+      left: -320px;
+      animation: sail 42s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    }
+
+    .boat-bob {
+      animation: bob 6s ease-in-out infinite;
+      transform-origin: center bottom;
+    }
+
+    .boat-svg { width: 240px; display: block; }
+
+    .boat-reflection {
+      display: block;
+      width: 240px;
+      margin-top: 1px;
+      transform: scaleY(-1);
+      mask-image: linear-gradient(to bottom, rgba(0,0,0,0.1) 0%, transparent 55%);
+      -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0.1) 0%, transparent 55%);
+      filter: blur(1px);
+    }
+
+    /* Soft shadow cast on the water surface */
+    .boat-shadow {
+      width: 160px;
+      height: 16px;
+      margin: 0 auto;
+      background: radial-gradient(ellipse, rgba(0,0,0,0.07) 0%, transparent 70%);
+      margin-top: -6px;
+    }
+
+    @keyframes sail {
+      0%   { left: -320px; opacity: 0; }
+      6%   { opacity: 1; }
+      91%  { opacity: 1; }
+      100% { left: calc(100vw + 80px); opacity: 0; }
+    }
+
+    @keyframes bob {
+      0%   { transform: translateY(0px)  rotate(0deg);   }
+      28%  { transform: translateY(-5px) rotate(0.35deg); }
+      55%  { transform: translateY(-2px) rotate(0deg);   }
+      78%  { transform: translateY(-6px) rotate(-0.3deg);}
+      100% { transform: translateY(0px)  rotate(0deg);   }
+    }
+
+    /* Waterline */
+    .waterline {
+      position: fixed;
+      left: 0; right: 0;
+      top: 64.2%;
+      height: 1px;
+      background: linear-gradient(to right,
+        transparent,
+        rgba(0,0,0,0.06) 20%,
+        rgba(0,0,0,0.06) 80%,
+        transparent);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* ── Content ── */
+    .container {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      animation: fadeUp 1.8s cubic-bezier(0.16,1,0.3,1) both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .eyebrow {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 9.5px;
+      font-weight: 300;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: #b8b8b4;
+      margin-bottom: 30px;
+    }
+
+    h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: clamp(40px, 6.5vw, 76px);
+      font-weight: 300;
+      letter-spacing: -0.02em;
+      line-height: 1.04;
+      color: #0f0f0d;
+    }
+
+    h1 em {
+      font-style: italic;
+      font-weight: 300;
+      color: #a0a09a;
+    }
+
+    /* Thin rule */
+    .rule {
+      width: 1px;
+      height: 44px;
+      background: linear-gradient(to bottom, transparent, #d8d8d4, transparent);
+      margin: 30px auto;
+    }
+
+    p {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13.5px;
+      font-weight: 300;
+      line-height: 1.9;
+      color: #8a8a84;
+      max-width: 380px;
+      letter-spacing: 0.025em;
+      margin-bottom: 36px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 9.5px;
+      font-weight: 300;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: #c0c0ba;
+    }
+
+    .tag-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: #c8c8c2;
+      animation: pulse 3.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.3; transform: scale(1); }
+      50%       { opacity: 0.8; transform: scale(1.25); }
+    }
+
+    .footer {
+      font-family: 'DM Sans', sans-serif;
+      font-size: 9.5px;
+      font-weight: 300;
+      color: #c8c8c2;
+      margin-top: 24px;
+      letter-spacing: 0.14em;
+    }
+
+    @media (max-width: 600px) {
+      .boat-svg, .boat-reflection { width: 160px; }
+      .boat-sail { top: 67%; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="water"></canvas>
+<div class="waterline"></div>
+
+<!-- Boat -->
+<div class="scene">
+  <div class="boat-sail">
+    <div class="boat-bob">
+
+      <svg class="boat-svg" viewBox="0 0 280 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="hullW" x1="140" y1="105" x2="140" y2="152" gradientUnits="userSpaceOnUse">
+            <stop offset="0%"   stop-color="#1a1a18"/>
+            <stop offset="100%" stop-color="#4a4a46"/>
+          </linearGradient>
+          <linearGradient id="sail1W" x1="105" y1="22" x2="128" y2="108" gradientUnits="userSpaceOnUse">
+            <stop offset="0%"   stop-color="#2a2a26"/>
+            <stop offset="100%" stop-color="#8a8a84"/>
+          </linearGradient>
+          <linearGradient id="sail2W" x1="160" y1="36" x2="186" y2="108" gradientUnits="userSpaceOnUse">
+            <stop offset="0%"   stop-color="#222220"/>
+            <stop offset="100%" stop-color="#727270"/>
+          </linearGradient>
+          <linearGradient id="sail3W" x1="132" y1="10" x2="142" y2="52" gradientUnits="userSpaceOnUse">
+            <stop offset="0%"   stop-color="#1e1e1c"/>
+            <stop offset="100%" stop-color="#606060"/>
+          </linearGradient>
+          <filter id="gs">
+            <feGaussianBlur stdDeviation="0.6"/>
+          </filter>
+        </defs>
+
+        <!-- Rigging stays -->
+        <line x1="140" y1="10" x2="90"  y2="108" stroke="#c8c8c0" stroke-width="0.5" stroke-linecap="round" opacity="0.5"/>
+        <line x1="140" y1="10" x2="196" y2="112" stroke="#c0c0b8" stroke-width="0.5" stroke-linecap="round" opacity="0.45"/>
+        <line x1="140" y1="10" x2="162" y2="108" stroke="#bebeb6" stroke-width="0.4" stroke-linecap="round" opacity="0.3"/>
+
+        <!-- Mast -->
+        <line x1="140" y1="108" x2="140" y2="10" stroke="#282824" stroke-width="1.1" stroke-linecap="round"/>
+
+        <!-- Boom -->
+        <line x1="140" y1="108" x2="196" y2="113" stroke="#303030" stroke-width="0.8" stroke-linecap="round"/>
+
+        <!-- Headsail -->
+        <path d="M140 108 L90 108 L140 22 Z" fill="url(#sail1W)" opacity="0.75"/>
+
+        <!-- Mainsail -->
+        <path d="M140 108 L196 113 L140 24 Z" fill="url(#sail2W)" opacity="0.7"/>
+
+        <!-- Topsail -->
+        <path d="M140 10 L157 50 L140 48 Z" fill="url(#sail3W)" opacity="0.55"/>
+
+        <!-- Hull -->
+        <path d="
+          M74 122
+          C78 117 90 113 108 111
+          L140 109 L172 111
+          C190 113 202 117 206 122
+          C212 130 208 138 198 142
+          C186 147 165 150 140 150
+          C115 150 94 147 82 142
+          C72 138 68 128 74 122 Z"
+          fill="url(#hullW)" filter="url(#gs)"
+        />
+
+        <!-- Hull sheen -->
+        <path d="M92 120 C112 117 168 117 188 120"
+          stroke="rgba(255,255,255,0.08)" stroke-width="0.8" stroke-linecap="round" fill="none"/>
+
+        <!-- Flag -->
+        <path d="M140 10 L151 15 L140 20 Z" fill="#484844" opacity="0.55"/>
+      </svg>
+
+      <!-- Shadow on water -->
+      <div class="boat-shadow"></div>
+
+      <!-- Reflection -->
+      <svg class="boat-reflection" viewBox="0 0 280 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <line x1="140" y1="108" x2="140" y2="10" stroke="#c0c0b8" stroke-width="0.9" stroke-linecap="round" opacity="0.4"/>
+        <line x1="140" y1="108" x2="196" y2="112" stroke="#b8b8b0" stroke-width="0.6" stroke-linecap="round" opacity="0.3"/>
+        <line x1="140" y1="10" x2="90" y2="108" stroke="#c8c8c0" stroke-width="0.4" stroke-linecap="round" opacity="0.3"/>
+        <path d="M140 108 L90 108 L140 22 Z" fill="#b0b0a8" opacity="0.2"/>
+        <path d="M140 108 L196 113 L140 24 Z" fill="#a8a8a0" opacity="0.18"/>
+        <path d="M74 122 C78 117 90 113 108 111 L140 109 L172 111 C190 113 202 117 206 122 C212 130 208 138 198 142 C186 147 165 150 140 150 C115 150 94 147 82 142 C72 138 68 128 74 122 Z"
+          fill="#b0b0a8" opacity="0.22"/>
+      </svg>
+
+    </div>
+  </div>
+</div>
+
+<!-- Content -->
+<div class="container">
+  <p class="eyebrow">Est. 2026 &nbsp;·&nbsp; Private Trade Network</p>
+
+  <h1>OrcaTrade<br><em>Global. Direct. Trusted.</em></h1>
+
+  <div class="rule"></div>
+
+  <p>
+    A curated network for importers and exporters<br>
+    who operate at scale — removing friction<br>
+    from every international transaction.
+  </p>
+
+  <div class="tag">
+    <span class="tag-dot"></span>
+    Private network — coming soon
+  </div>
+
+  <div class="footer">© 2026 OrcaTrade</div>
+</div>
+
+<script>
+const canvas = document.getElementById('water');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+
+const HORIZON = 0.642;
+
+const waves = [
+  { freq: 0.007, amp: 18, speed: 0.26, phase: 0   },
+  { freq: 0.013, amp:  9, speed: 0.50, phase: 2.1 },
+  { freq: 0.004, amp: 24, speed: 0.17, phase: 3.5 },
+  { freq: 0.021, amp:  5, speed: 0.82, phase: 1.1 },
+  { freq: 0.03,  amp:  3, speed: 1.15, phase: 2.6 },
+];
+
+function draw(t) {
+  ctx.clearRect(0, 0, W, H);
+  const hy = H * HORIZON;
+  const spacing = 15;
+  const count = Math.ceil((H - hy) / spacing);
+
+  for (let row = 0; row < count; row++) {
+    const baseY    = hy + row * spacing;
+    const prog     = row / count;
+    const alpha    = 0.025 + 0.04 * prog;
+    const ampScale = 0.15 + 0.85 * prog;
+    const tScale   = 0.55 + 0.45 * (1 - prog);
+
+    ctx.beginPath();
+    ctx.strokeStyle = `rgba(0,0,0,${alpha.toFixed(4)})`;
+    ctx.lineWidth   = 0.4 + 0.45 * prog;
+
+    for (let x = 0; x <= W; x += 2) {
+      let y = baseY;
+      for (const w of waves)
+        y += Math.sin(x * w.freq + t * w.speed * tScale + w.phase + row * 0.28) * w.amp * ampScale;
+      x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+
+function loop(ts) {
+  draw(ts * 0.001);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
